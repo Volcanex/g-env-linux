@@ -464,7 +464,7 @@ class Run:
         extra = ["-U", user] if user else []
         listing = subprocess.run(
             [*wrap, "psql", *extra, "-d", "postgres", "-qAt", "-c",
-             "select datname from pg_database where not datistemplate order by 1"],
+             "select datname from pg_database where not datistemplate and datallowconn order by 1"],
             capture_output=True, text=True, check=True).stdout.split()
         base = f"/dumps/postgres/{label}"
         svc = [f"svc:{service}"] if service else []
