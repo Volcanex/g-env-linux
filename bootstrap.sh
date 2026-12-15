@@ -92,6 +92,13 @@ else
   echo "systemd not found, skipping timer install"
 fi
 
+# Temp-file ageing (code, not a cron agent): systemd-tmpfiles-clean.timer reads it daily.
+if [[ "${EUID:-$(id -u)}" -eq 0 ]] && command -v systemd-tmpfiles &>/dev/null; then
+  install -m 644 "$REPO/systemd/g-tmp.tmpfiles.conf" /etc/tmpfiles.d/g-tmp.conf
+  systemd-tmpfiles --clean /etc/tmpfiles.d/g-tmp.conf || true
+  echo "tmpfiles rule g-tmp.conf installed"
+fi
+
 # Guidance mirroring runs in g-env's bootstrap-base.sh, which genv-sync runs daily. The
 # five-minute root cron that used to do it was retired on 2026-10-13 (no cron jobs), so
 # remove its line under either marker and the older genv-mirror-claude.timer if present.
