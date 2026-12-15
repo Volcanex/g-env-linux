@@ -1,0 +1,9 @@
+[project]
+name = "g-env-linux"
+version = "0.0.0"
+description = "Linux server overlay for g-env: server config, units and a self-maintaining systemd sync. Open source under the AGPL."
+
+[tool.gcore]
+kind = "system"
+instance = "gp-core"
+libs = []
