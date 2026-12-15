@@ -14,8 +14,10 @@ to the prompt, so a gate can also do the fetching), optional workdir:
 (default brain/.pulse; a scratch dir keeps its AGENTS.md out of every turn's context).
 Every prompt gets a job contract appended: the job must end with one line
 `RESULT: ok|noop|fail - <sentence>`. Each run appends one row to
-state/cron-runs.jsonl; fail/missing/non-zero pages the alert spine once per
-failure streak and the streak clears on the next ok/noop.
+state/cron-runs.jsonl. Paging is not done here: each pulse job is declared in the
+manifest's jobs[] (success: pulse-ok) and g-cron check pages when its last ok/noop
+is older than max_age. A gate or runner that cannot start (exit 127) is recorded
+with an `env:` summary, so a missing tool reads as environment, not as the job.
 
     pulse-cron-dispatch.py              run whatever is due (the timer path)
     pulse-cron-dispatch.py --list       show every cron file and its settings
@@ -188,6 +190,8 @@ def run_gate(cmd):
         return "work", text, r.stdout
     if r.returncode == GATE_NO_WORK:
         return "nowork", text or "gate: no work", ""
+    if r.returncode == 127:
+        return "error", f"env: gate command not found (exit 127): {text}", ""
     return "error", f"gate exit {r.returncode}: {text}", ""
 
 
@@ -242,7 +246,7 @@ def run_cron(name, body, role, connectors=False, gate="", workdir="", pin="", ex
     except subprocess.TimeoutExpired:
         exit_code, output, err = -1, "", "timeout"
     except OSError as e:
-        exit_code, output, err = 127, "", f"cannot start {AGENT_RUN}: {e}"
+        exit_code, output, err = 127, "", f"env: cannot start {AGENT_RUN}: {e}"
     provider = ""
     try:
         provider = json.load(open(meta_file)).get("provider") or ""
@@ -292,22 +296,6 @@ def record_run(name, role, row):
     with open(LOG_FILE, "a") as f:
         f.write(f"{row['started']} name={name} role={role} provider={row['provider']}:{row['model']} "
                 f"exit={row['exit']} duration={row['duration_s']}s result={row['result']} summary={row['summary']!r}\n")
-    # One page per job per failure streak (not per 5-minute tick), cleared by the next ok/noop.
-    try:
-        streaks = json.load(open(STREAKS_FILE))
-    except (OSError, ValueError):
-        streaks = {}
-    bad = row["result"] in ("fail", "missing") or row["exit"] != 0
-    key = f"pulse-cron:{name}"
-    if bad and name not in streaks:
-        # A page that did not go out leaves no streak entry, so the next failure tries again.
-        if page("error", f"{name} {row['result']} (exit {row['exit']}, {role}): {row['summary'][:200]}", key):
-            streaks[name] = row["finished"]
-    elif not bad and name in streaks:
-        del streaks[name]
-        page("info", "", key, clear=True)
-    with open(STREAKS_FILE, "w") as f:
-        json.dump(streaks, f, indent=2)
 
 
 def load_crons():
