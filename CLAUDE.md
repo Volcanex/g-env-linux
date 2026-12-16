@@ -71,7 +71,10 @@ hand as copies in `/etc/systemd/system/`.
   Every file a cron writes into the brain then lands root-owned and the brain-mcp
   user can no longer write it, so the unit hands the tree back with an
   `ExecStartPost` chown after each run. If pulse or reminder writes start failing,
-  check ownership first.
+  check ownership first. The hook is a `find` that chowns only files gabriel does not
+  already own, never `chown -R`: chown sends an attribute event for every file it
+  touches, even an unchanged one, and basic-memory's watcher re-indexes each one, so a
+  whole-tree chown every five minutes re-indexed the entire vault and bloated its memory.
 - `scripts/disk-guard.py` is the daily root-disk job (the instance's jobs[] `disk-guard`, root):
   installs `systemd/g-tmp.tmpfiles.conf` and `systemd/g-journald.conf` where the host's copy
   differs, cleans by them, vacuums the journal, `apt-get clean`, prunes docker build cache and
