@@ -52,11 +52,11 @@ Force a sync now: `systemctl start genv-sync.service`
   through g-env's `bin/g-agent-run`, never a vendor CLI. The frontmatter `role:` picks
   the vendor via g-env's `context/providers.json`. Each prompt gets a job contract
   (final line `RESULT: ok|noop|fail - <sentence>`). Every run appends a row to
-  `state/cron-runs.jsonl`, and fail or missing pages the alert spine once per failure
-  streak (`state/cron-streaks.json`). `--list` shows the cron files, and `--run NAME`
-  runs one now. The brain, brain-tools and g-env are found beside this checkout, and
-  `BRAIN_ROOT`, `BRAIN_TOOLS`, `G_ENV` and `G_AGENT_RUN` override them. Last-run times
-  are in `.pulse/state/cron-runs.json`.
+  `state/cron-runs.jsonl`. It does not page: each pulse job is declared in the manifest's
+  `jobs[]` and g-cron check pages when its last ok or noop is too old. `--list` shows the
+  cron files, and `--run NAME` runs one now. The brain, brain-tools and g-env are found
+  beside this checkout, and `BRAIN_ROOT`, `BRAIN_TOOLS`, `G_ENV` and `G_AGENT_RUN` override
+  them. Last-run times are in `.pulse/state/cron-runs.json`.
 - `claude/settings.local.linux.json`: default server Claude Code settings (copied to
   `~/.claude/settings.local.json` on first bootstrap, then owned locally).
 - `LICENSE`: GNU AGPL v3.0 only.

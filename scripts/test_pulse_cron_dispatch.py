@@ -1,4 +1,4 @@
-"""Dispatcher contract: RESULT parsing, jsonl rows, one page per failure streak, role dispatch."""
+"""Dispatcher contract: RESULT parsing, jsonl rows, no paging of its own (g-cron check pages), role dispatch."""
 import importlib.util
 from importlib.machinery import SourceFileLoader
 import json
@@ -49,7 +49,8 @@ class DispatchTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def cron(self, **over):
-        return {'name': 'job', 'role': 'bulk', 'body': 'do the thing', 'connectors': False, 'gate': '', 'workdir': '', **over}
+        return {'name': 'job', 'role': 'bulk', 'body': 'do the thing', 'connectors': False, 'gate': '', 'workdir': '',
+                'pin': '', 'extra_tools': '', **over}
 
     def rows(self):
         return [json.loads(line) for line in (self.tmp / 'cron-runs.jsonl').read_text().splitlines()]
@@ -80,40 +81,25 @@ class DispatchTest(unittest.TestCase):
         self.run_job(connectors=True)
         self.assertIn('--connectors', (self.tmp / 'args').read_text())
 
-    def test_exit_ok_without_result_line_is_missing_and_pages(self):
+    def test_exit_ok_without_result_line_is_missing(self):
         os.environ['FAKE_LAST'] = 'Would you like me to authorize the connector?'
         row = self.run_job()
         self.assertEqual(row['result'], 'missing')
-        self.assertEqual(self.pages[0][:2], ('error', 'pulse-cron:job'))
+        self.assertEqual(self.rows()[0]['result'], 'missing')
 
     def test_runner_failure_exit_is_missing_with_exit_code(self):
         os.environ['FAKE_EXIT'] = '3'
         row = self.run_job()
         self.assertEqual((row['result'], row['exit']), ('missing', 3))
-        self.assertEqual(len(self.pages), 1)
 
-    def test_one_page_per_failure_streak_and_clear_on_recovery(self):
+    def test_failures_are_rows_and_paging_is_left_to_g_cron(self):
         os.environ['FAKE_LAST'] = 'RESULT: fail - source down'
-        for _ in range(3):
-            self.run_job()
-        self.assertEqual(len(self.pages), 1)
+        self.run_job()
+        self.run_job()
         os.environ['FAKE_LAST'] = 'RESULT: noop - nothing'
         self.run_job()
-        self.assertEqual(self.pages[-1], ('info', 'pulse-cron:job', True))
-        os.environ['FAKE_LAST'] = 'RESULT: fail - down again'
-        self.run_job()
-        self.assertEqual(len(self.pages), 3)
-
-    def test_unsent_page_is_retried_on_the_next_failure(self):
-        self.page_ok = False
-        os.environ['FAKE_LAST'] = 'RESULT: fail - down'
-        self.run_job()
-        self.run_job()
-        self.assertEqual(len(self.pages), 2)
-        self.page_ok = True
-        self.run_job()
-        self.run_job()
-        self.assertEqual(len(self.pages), 3)
+        self.assertEqual([r['result'] for r in self.rows()], ['fail', 'fail', 'noop'])
+        self.assertEqual(self.pages, [])
 
     def test_gate_no_work_is_noop_with_zero_model_calls(self):
         row = self.run_job(gate='echo "(no new mail)"; exit 3')
@@ -127,10 +113,10 @@ class DispatchTest(unittest.TestCase):
         self.assertIn('MAIL-BODY-42', (self.tmp / 'prompt').read_text())
         self.assertIn('--workdir /tmp/scratch-x', (self.tmp / 'args').read_text())
 
-    def test_gate_error_fails_and_pages_instead_of_silently_skipping(self):
+    def test_gate_error_fails_instead_of_silently_skipping(self):
         row = self.run_job(gate='echo imap down >&2; exit 1')
         self.assertEqual((row['result'], row['provider']), ('fail', 'gate'))
-        self.assertEqual(len(self.pages), 1)
+        self.assertEqual(self.rows()[0]['result'], 'fail')
 
     def test_missing_role_fails_without_running_anything(self):
         row = self.run_job(role='')
