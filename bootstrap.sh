@@ -97,6 +97,8 @@ if [[ "${EUID:-$(id -u)}" -eq 0 ]] && command -v systemd-tmpfiles &>/dev/null; t
   install -m 644 "$REPO/systemd/g-tmp.tmpfiles.conf" /etc/tmpfiles.d/g-tmp.conf
   systemd-tmpfiles --clean /etc/tmpfiles.d/g-tmp.conf || true
   echo "tmpfiles rule g-tmp.conf installed"
+  install -D -m 644 "$REPO/systemd/g-journald.conf" /etc/systemd/journald.conf.d/10-g-cap.conf
+  echo "journald cap 10-g-cap.conf installed"
 fi
 
 # Guidance mirroring runs in g-env's bootstrap-base.sh, which genv-sync runs daily. The

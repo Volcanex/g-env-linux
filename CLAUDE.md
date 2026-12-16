@@ -72,6 +72,11 @@ hand as copies in `/etc/systemd/system/`.
   user can no longer write it, so the unit hands the tree back with an
   `ExecStartPost` chown after each run. If pulse or reminder writes start failing,
   check ownership first.
+- `scripts/disk-guard.py` is the daily root-disk job (the instance's jobs[] `disk-guard`, root):
+  installs `systemd/g-tmp.tmpfiles.conf` and `systemd/g-journald.conf` where the host's copy
+  differs, cleans by them, vacuums the journal, `apt-get clean`, prunes docker build cache and
+  untagged images older than a week, then exits 1 above `--max-pct` with the biggest directories
+  listed, so g-cron pages. It never deletes data, repositories or tagged images.
 - `scripts/g-backup.py` is the nightly offsite backup, run as root: the whole host into an
   encrypted restic repository (restic 0.17 or newer, which is not Ubuntu's apt version). The
   instance's `backup.json`, found through `g-instance`, says what: `paths` (normally `/`) minus
