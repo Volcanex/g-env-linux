@@ -78,6 +78,11 @@ hand as copies in `/etc/systemd/system/`.
   already own, never `chown -R`: chown sends an attribute event for every file it
   touches, even an unchanged one, and basic-memory's watcher re-indexes each one, so a
   whole-tree chown every five minutes re-indexed the entire vault and bloated its memory.
+- `scripts/home-ownership.py` is the root-git guard (the instance's jobs[] `home-ownership-h2`, root,
+  every 15 minutes): `--install-guard` links `scripts/git-root-guard` as `/usr/local/sbin/git`, so
+  root's git in a directory a login user owns runs as that user (`G_ROOT_GIT=1` forces root);
+  then every root-owned path git does not ignore in gabriel's checkouts (and all of `.git`) is
+  chowned back. Ignored paths (venvs, service state, browser profiles) are left to their services.
 - `scripts/disk-guard.py` is the daily root-disk job (the instance's jobs[] `disk-guard`, root):
   installs `systemd/g-tmp.tmpfiles.conf` and `systemd/g-journald.conf` where the host's copy
   differs, cleans by them, vacuums the journal, `apt-get clean`, prunes docker build cache and

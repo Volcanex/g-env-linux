@@ -1,0 +1,28 @@
+#!/bin/bash
+# git-root-guard: root's `git` on hosts where root works inside another user's checkouts.
+# home-ownership.py --install-guard links it as /usr/local/sbin/git (ahead of /usr/bin in root's
+# PATH). Run by root in a directory a login user owns (cwd, or the last -C), git runs as that
+# user instead, so root never leaves root-owned objects or files in their repos. Anything else,
+# and any non-root caller, gets plain git. G_ROOT_GIT=1 forces root.
+REAL=/usr/bin/git
+[ "$EUID" -ne 0 ] || [ -n "$G_ROOT_GIT" ] && exec "$REAL" "$@"
+dir=$PWD
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+  case ${args[i]} in
+    -C) d=${args[i+1]}; i=$((i + 1)); [[ $d == /* ]] && dir=$d || dir=$dir/$d ;;
+    -c|--exec-path|--namespace|--config-env) i=$((i + 1)) ;;
+    -*) ;;
+    *) break ;;
+  esac
+done
+while [ ! -d "$dir" ] && [ "$dir" != / ]; do dir=$(dirname "$dir"); done
+uid=$(stat -c %u "$dir" 2>/dev/null)
+[ -n "$uid" ] && [ "$uid" -ge 1000 ] && [ "$uid" -lt 60000 ] || exec "$REAL" "$@"
+IFS=: read -r user _ _ gid _ home _ < <(getent passwd "$uid") || exec "$REAL" "$@"
+[ -n "$user" ] && [ -d "$home" ] || exec "$REAL" "$@"
+setpriv --reuid="$uid" --regid="$gid" --init-groups --inh-caps=-all \
+  env HOME="$home" USER="$user" LOGNAME="$user" "$REAL" "$@"
+rc=$?
+[ $rc -ne 0 ] && [ -t 2 ] && echo "git-root-guard: ran as $user in $dir (G_ROOT_GIT=1 runs as root)" >&2
+exit $rc
